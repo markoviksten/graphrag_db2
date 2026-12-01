@@ -6,6 +6,7 @@ STORAGE_IMPLEMENTATIONS = {
             "PGKVStorage",
             "MongoKVStorage",
             "OpenSearchKVStorage",
+            "Db2KVStorage",
         ],
         "required_methods": ["get_by_id", "upsert"],
     },
@@ -18,6 +19,7 @@ STORAGE_IMPLEMENTATIONS = {
             "MongoGraphStorage",
             "MemgraphStorage",
             "OpenSearchGraphStorage",
+            "Db2GraphStorage",
         ],
         "required_methods": ["upsert_node", "upsert_edge"],
     },
@@ -31,6 +33,7 @@ STORAGE_IMPLEMENTATIONS = {
             "QdrantVectorDBStorage",
             "MongoVectorDBStorage",
             "OpenSearchVectorDBStorage",
+            "Db2VectorStorage",
             # "ChromaVectorDBStorage",
         ],
         "required_methods": ["query", "upsert"],
@@ -42,6 +45,7 @@ STORAGE_IMPLEMENTATIONS = {
             "PGDocStatusStorage",
             "MongoDocStatusStorage",
             "OpenSearchDocStatusStorage",
+            "Db2DocStatusStorage",
         ],
         "required_methods": ["get_docs_by_statuses"],
     },
@@ -187,6 +191,10 @@ STORAGES = {
     "OpenSearchDocStatusStorage": ".kg.opensearch_impl",
     "OpenSearchGraphStorage": ".kg.opensearch_impl",
     "OpenSearchVectorDBStorage": ".kg.opensearch_impl",
+    "Db2KVStorage": ".kg.db2_impl",
+    "Db2VectorStorage": ".kg.db2_impl",
+    "Db2GraphStorage": ".kg.db2_impl",
+    "Db2DocStatusStorage": ".kg.db2_impl",
 }
 
 

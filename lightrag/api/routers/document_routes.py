@@ -135,7 +135,7 @@ def format_datetime(dt: Any) -> Optional[str]:
     """Format datetime to ISO format string with timezone information
 
     Args:
-        dt: Datetime object, string, or None
+        dt: Datetime object, string, number, or None
 
     Returns:
         ISO format string with timezone information, or None if input is None
@@ -144,15 +144,25 @@ def format_datetime(dt: Any) -> Optional[str]:
         return None
     if isinstance(dt, str):
         return dt
+    if isinstance(dt, (int, float)):
+        try:
+            dt = datetime.fromtimestamp(dt, tz=timezone.utc)
+        except Exception:
+            try:
+                dt = datetime.fromtimestamp(dt / 1000.0, tz=timezone.utc)
+            except Exception:
+                return str(dt)
 
     # Check if datetime object has timezone information
     if isinstance(dt, datetime):
         # If datetime object has no timezone info (naive datetime), add UTC timezone
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
+        return dt.isoformat()
 
-    # Return ISO format string with timezone information
-    return dt.isoformat()
+    if hasattr(dt, "isoformat"):
+        return dt.isoformat()
+    return str(dt)
 
 
 # NOTE: the APIRouter instance is created INSIDE `create_document_routes`

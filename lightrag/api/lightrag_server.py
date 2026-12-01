@@ -73,6 +73,7 @@ from lightrag.parser.routing import (
 from lightrag.parser.external.mineru.cache import MinerUParserOptions
 from lightrag.api.routers.query_routes import create_query_routes
 from lightrag.api.routers.graph_routes import create_graph_routes
+from lightrag.api.routers.explorer_routes import create_explorer_routes
 from lightrag.api.routers.ollama_api import OllamaAPI
 from lightrag.api.routers.ui_customization_routes import create_ui_customization_routes
 from lightrag.api.ui_customization import (
@@ -2722,6 +2723,7 @@ def create_app(args):
     app.include_router(create_document_routes(rag, doc_manager, api_key))
     app.include_router(create_query_routes(rag, api_key, args.top_k))
     app.include_router(create_graph_routes(rag, api_key))
+    app.include_router(create_explorer_routes(rag, api_key))
     # Public read-only customization surface — registered unconditionally:
     # without a bundle it answers 200 {"customized": false, ...}.
     app.include_router(
@@ -3369,6 +3371,16 @@ def create_app(args):
             StaticFiles(directory=swagger_static_dir),
             name="swagger-ui-static",
         )
+
+    # Graph Explorer demo UI (static, vendored assets; API under /explorer-api)
+    explorer_dir = Path(__file__).parent / "explorer"
+    if explorer_dir.is_dir():
+        app.mount(
+            "/explorer",
+            StaticFiles(directory=explorer_dir, html=True),
+            name="explorer",
+        )
+        logger.info(f"Graph Explorer mounted at {api_prefix}/explorer/")
 
     # Conditionally mount each UI entry only if its own entry HTML exists.
     # Both mounts serve the SAME build directory; entry identity is decided

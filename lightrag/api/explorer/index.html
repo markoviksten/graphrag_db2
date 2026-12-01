@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graafitutkija</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="nav">
+      <div class="brand"><span class="logo">◈</span><span id="brand-name">Graafitutkija</span></div>
+      <nav id="nav">
+        <button data-view="graph" class="active">Graafi</button>
+        <button data-view="network">Verkostot</button>
+        <button data-view="timeline">Aikajana</button>
+        <button data-view="map">Kartta</button>
+        <button data-view="docs">Dokumentit</button>
+      </nav>
+      <div class="card dataset" id="dataset"></div>
+    </aside>
+
+    <main class="main">
+      <header class="top">
+        <div class="titles">
+          <h1 id="title">Graafitutkija</h1>
+          <div class="sub" id="subtitle"></div>
+        </div>
+        <button id="theme-btn" class="ghost theme-btn" type="button" title="Vaihda vaalea / tumma teema">☀ Vaalea</button>
+        <form id="ask-form" class="ask">
+          <input id="ask-input" type="text" maxlength="1000" autocomplete="off" placeholder="Kysy aineistosta…">
+          <button type="submit" id="ask-btn">Kysy</button>
+        </form>
+      </header>
+
+      <div id="examples" class="examples"></div>
+
+      <section id="answer" class="answer hidden">
+        <div class="answer-head">
+          <strong>Vastaus</strong>
+          <span class="badge">LLM-tuotettu</span>
+          <button id="answer-close" class="ghost" title="Sulje">×</button>
+        </div>
+        <div id="answer-body" class="answer-body"></div>
+        <div id="answer-refs" class="refs"></div>
+      </section>
+
+      <div class="content">
+        <section class="center">
+          <div id="view-graph" class="view">
+            <div class="toolbar">
+              <div id="type-chips" class="chips"></div>
+              <div class="path">
+                <input id="path-a" list="entity-list" placeholder="Alku" autocomplete="off">
+                <span>→</span>
+                <input id="path-b" list="entity-list" placeholder="Loppu" autocomplete="off">
+                <button id="path-btn">Etsi polku</button>
+                <button id="reset-btn" class="ghost">Nollaa</button>
+              </div>
+              <datalist id="entity-list"></datalist>
+            </div>
+            <div class="canvas-wrap">
+              <div id="cy"></div>
+              <div id="tip" class="tip hidden"></div>
+              <div class="gtools">
+                <button id="z-in" title="Lähennä">+</button>
+                <button id="z-out" title="Loitonna">−</button>
+                <button id="z-fit" title="Sovita näkymään">⤢</button>
+                <button id="g-full" title="Koko näyttö">⛶</button>
+                <button id="g-png" title="Lataa kuva (PNG)">⭳</button>
+              </div>
+              <div class="gopts">
+                <select id="g-layout" title="Asettelu">
+                  <option value="cose">Voimaohjattu</option>
+                  <option value="concentric">Konsentrinen</option>
+                  <option value="circle">Ympyrä</option>
+                  <option value="breadthfirst">Hierarkia</option>
+                </select>
+                <button id="g-elabel" class="ghost" title="Näytä suhteiden nimet kaikilla viivoilla">Suhteiden nimet</button>
+                <button id="g-arrows" class="ghost" title="Nuolet">Nuolet</button>
+                <button id="g-color" class="ghost" title="Väritä yhteisöittäin">Yhteisövärit</button>
+              </div>
+              <div id="legend" class="legend"></div>
+              <div id="graph-note" class="note hidden"></div>
+            </div>
+          </div>
+          <div id="view-network" class="view hidden"></div>
+          <div id="view-timeline" class="view hidden"></div>
+          <div id="view-map" class="view hidden"></div>
+          <div id="view-docs" class="view hidden"></div>
+        </section>
+
+        <aside class="panel" id="panel"></aside>
+      </div>
+
+      <div class="bottom">
+        <div class="card" id="b-timeline"><h3>Aikajana</h3><div class="body"></div></div>
+        <div class="card" id="b-findings">
+          <div class="card-head"><h3>Keskeiset löydökset</h3><span class="badge">LLM-tuotettu</span></div>
+          <div class="body"></div>
+          <div class="actions">
+            <button id="findings-btn">Muodosta löydökset</button>
+            <button id="report-btn" class="ghost" disabled>Luo raportti</button>
+          </div>
+        </div>
+        <div class="card" id="b-sources"><h3>Lähteet</h3><div class="body"></div></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><strong id="modal-title">Raportti</strong>
+        <span><button id="modal-copy" class="ghost">Kopioi</button><button id="modal-dl" class="ghost">Lataa .md</button><button id="modal-close" class="ghost">×</button></span>
+      </div>
+      <pre id="modal-body"></pre>
+    </div>
+  </div>
+
+  <script src="vendor/cytoscape.min.js"></script>
+  <script src="vendor/leaflet.js"></script>
+  <script src="explorer.js"></script>
+</body>
+</html>

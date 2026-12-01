@@ -99,6 +99,7 @@ RUN --mount=type=cache,target=/root/.local/share/uv \
     --mount=type=bind,from=builder,source=/app/spacy_models,target=/tmp/spacy_models \
     uv sync --frozen --no-dev --extra api --extra offline --no-editable \
     && /app/.venv/bin/python -m ensurepip --upgrade \
+    && /app/.venv/bin/python -m pip install ibm_db==3.2.6 \
     && /app/.venv/bin/python -m pip install --no-index --no-cache-dir \
         --find-links=/tmp/spacy_models zh_core_web_sm en_core_web_sm
 
@@ -126,7 +127,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 1000 lightrag \
     && useradd -u 1000 -g lightrag -m -d /home/lightrag -s /usr/sbin/nologin lightrag \
-    && chown -R lightrag:lightrag /app /home/lightrag
+    && chown -R lightrag:0 /app /home/lightrag \
+    && chmod -R g+rwX /app /home/lightrag
 
 # HOME and cache dirs for the non-root user so pipmaster's runtime pip installs
 # never fall back to an unwritable /root or a missing HOME.
@@ -137,7 +139,8 @@ ENV HOME=/home/lightrag \
 
 # Entrypoint starts as root, fixes mount ownership, then drops to lightrag.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Expose API port
 EXPOSE 9621

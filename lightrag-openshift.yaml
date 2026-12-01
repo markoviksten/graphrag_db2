@@ -1,0 +1,118 @@
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: lightrag
+  namespace: db2-rag
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: lightrag
+  namespace: db2-rag
+spec:
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy: {}
+  output:
+    to:
+      kind: ImageStreamTag
+      name: lightrag:latest
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lightrag
+  namespace: db2-rag
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"lightrag:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"lightrag\")].image"}]'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lightrag
+  template:
+    metadata:
+      labels:
+        app: lightrag
+    spec:
+      containers:
+        - name: lightrag
+          image: image-registry.openshift-image-registry.svc:5000/db2-rag/lightrag:latest
+          ports:
+            - containerPort: 9621
+              name: http
+          env:
+            - name: LOG_DIR
+              value: "/tmp"
+            - name: LIGHTRAG_KV_STORAGE
+              value: "Db2KVStorage"
+            - name: LIGHTRAG_VECTOR_STORAGE
+              value: "Db2VectorStorage"
+            - name: LIGHTRAG_GRAPH_STORAGE
+              value: "Db2GraphStorage"
+            - name: LIGHTRAG_DOC_STATUS_STORAGE
+              value: "Db2DocStatusStorage"
+            - name: LIGHTRAG_CONFIG_STORAGE
+              value: "JsonKVStorage"
+            - name: EMBEDDING_MODEL
+              value: "bge-m3:latest"
+            - name: DB2_HOST
+              value: "db2"
+            - name: DB2_PORT
+              value: "50000"
+            - name: DB2_DATABASE
+              value: "RAGDB"
+            - name: DB2_USER
+              value: "db2inst1"
+            - name: DB2_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db2-secret
+                  key: DB2INST1_PASSWORD
+            - name: DB2_SCHEMA
+              value: "LIGHTRAG"
+          readinessProbe:
+            tcpSocket:
+              port: 9621
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lightrag
+  namespace: db2-rag
+spec:
+  selector:
+    app: lightrag
+  ports:
+    - name: http
+      port: 9621
+      targetPort: 9621
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: lightrag
+  namespace: db2-rag
+  annotations:
+    haproxy.router.openshift.io/timeout: 10m
+spec:
+  to:
+    kind: Service
+    name: lightrag
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
