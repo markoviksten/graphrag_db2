@@ -97,8 +97,8 @@
     state.cy = cytoscape({
       container: $("cy"), elements: els, wheelSensitivity: 0.25, minZoom: 0.1, maxZoom: 4,
       style: graphStyle(),
-      layout: layoutOpts("cose", big),
     });
+    runLayout("cose", big);
     colorize();
     state.cy.on("tap", "node", (ev) => showEntity(ev.target.id()));
     state.cy.on("tap", "edge", (ev) => showRelation(ev.target));
@@ -161,6 +161,38 @@
       { selector: "edge.hl", style: { "line-color": "#f59e0b", "target-arrow-color": "#f59e0b", width: 3.5, opacity: 1, label: "data(lbl)", "min-zoomed-font-size": 0, "z-index": 10 } },
       { selector: "node:selected", style: { "border-width": 3, "border-color": "#fff", "border-opacity": 1 } },
     ];
+  }
+
+  /**
+   * Pack disconnected components (incl. isolated nodes) into a compact shelf grid
+   * so they don't stretch the viewport into one long row beside the main cluster.
+   */
+  function packComponents(cy) {
+    const comps = cy.elements().components().map((c) => ({ c, bb: c.boundingBox({ includeLabels: false, includeOverlays: false }) }));
+    if (comps.length < 2) return;
+    comps.sort((a, b) => b.c.length - a.c.length);
+    const gap = 24, box = $("cy");
+    const aspect = Math.max(0.5, (box.clientWidth || 1000) / (box.clientHeight || 600));
+    const area = comps.reduce((s, o) => s + (o.bb.w + gap) * (o.bb.h + gap), 0);
+    const rowW = Math.max(comps[0].bb.w, Math.sqrt(area * aspect));
+    let x = 0, y = 0, rowH = 0;
+    cy.batch(() => comps.forEach((o) => {
+      if (x > 0 && x + o.bb.w > rowW) { x = 0; y += rowH + gap; rowH = 0; }
+      const dx = x - o.bb.x1, dy = y - o.bb.y1;
+      o.c.nodes().positions((n) => ({ x: n.position("x") + dx, y: n.position("y") + dy }));
+      x += o.bb.w + gap; rowH = Math.max(rowH, o.bb.h);
+    }));
+  }
+
+  /** Run the named layout; for force-directed layout also compact the components and refit. */
+  function runLayout(name, big) {
+    const cy = state.cy;
+    if (!cy) return;
+    const lay = cy.layout(layoutOpts(name, big));
+    if (name === "cose" || !["concentric", "circle", "breadthfirst"].includes(name)) {
+      lay.on("layoutstop", () => { packComponents(cy); cy.fit(undefined, 30); });
+    }
+    lay.run();
   }
 
   /** Layout options for the named Cytoscape layout. */
@@ -248,7 +280,7 @@
     $("z-in").onclick = () => zoom(1.4);
     $("z-out").onclick = () => zoom(1 / 1.4);
     $("z-fit").onclick = () => cy() && cy().animate({ fit: { eles: cy().elements(":visible"), padding: 30 }, duration: 250 });
-    $("g-layout").onchange = (e) => cy() && cy().layout(layoutOpts(e.target.value, state.big)).run();
+    $("g-layout").onchange = (e) => runLayout(e.target.value, state.big);
     toggle("g-elabel", "elabel", (v) => !v);
     toggle("g-arrows", "arrows", (v) => !v);
     toggle("g-color", "color", (v) => (v === "type" ? "community" : "type"));
