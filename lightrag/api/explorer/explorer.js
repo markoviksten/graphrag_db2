@@ -168,17 +168,22 @@
    * so they don't stretch the viewport into one long row beside the main cluster.
    */
   function packComponents(cy) {
-    const comps = cy.elements().components().map((c) => ({ c, bb: c.boundingBox({ includeLabels: false, includeOverlays: false }) }));
+    const bbOf = (c) => c.boundingBox({ includeLabels: false, includeOverlays: false });
+    const comps = cy.elements().components().map((c) => ({ c, bb: bbOf(c) }));
     if (comps.length < 2) return;
     comps.sort((a, b) => b.c.length - a.c.length);
-    const gap = 24, box = $("cy");
-    const aspect = Math.max(0.5, (box.clientWidth || 1000) / (box.clientHeight || 600));
-    const area = comps.reduce((s, o) => s + (o.bb.w + gap) * (o.bb.h + gap), 0);
-    const rowW = Math.max(comps[0].bb.w, Math.sqrt(area * aspect));
+    const main = comps[0], rest = comps.slice(1), gap = 18, pad = 40;
+    const box = $("cy"), panel = (box.clientWidth || 1000) / (box.clientHeight || 600);
+    const area = rest.reduce((s, o) => s + (o.bb.w + gap) * (o.bb.h + gap), 0) * 1.2;
+    const maxW = Math.max(...rest.map((o) => o.bb.w));
+    // Wide panel: square-ish block to the right of the main cluster; otherwise a block below it.
+    const right = panel >= main.bb.w / Math.max(1, main.bb.h);
+    const rowW = right ? Math.max(maxW, area / Math.max(1, main.bb.h)) : Math.max(maxW, main.bb.w);
+    const ox = right ? main.bb.x2 + pad : main.bb.x1, oy = right ? main.bb.y1 : main.bb.y2 + pad;
     let x = 0, y = 0, rowH = 0;
-    cy.batch(() => comps.forEach((o) => {
+    cy.batch(() => rest.forEach((o) => {
       if (x > 0 && x + o.bb.w > rowW) { x = 0; y += rowH + gap; rowH = 0; }
-      const dx = x - o.bb.x1, dy = y - o.bb.y1;
+      const dx = ox + x - o.bb.x1, dy = oy + y - o.bb.y1;
       o.c.nodes().positions((n) => ({ x: n.position("x") + dx, y: n.position("y") + dy }));
       x += o.bb.w + gap; rowH = Math.max(rowH, o.bb.h);
     }));
