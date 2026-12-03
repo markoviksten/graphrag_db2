@@ -72,7 +72,7 @@ h1{margin:0;font-size:20px}
 .chip.off{opacity:.45}
 .path{display:flex;gap:6px;align-items:center;margin-left:auto}
 .path input{width:150px}
-.canvas-wrap{position:relative;flex:1;min-height:520px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.canvas-wrap{position:relative;flex:0 0 auto;height:calc(100vh - 142px);min-height:520px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden}
 #cy{position:absolute;inset:0}
 .legend{position:absolute;left:10px;bottom:10px;max-height:calc(100% - 20px);overflow:auto;background:var(--overlay2);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;gap:1px;z-index:4}
 .legend .lg{cursor:pointer;padding:2px 4px;border-radius:4px;white-space:nowrap}
@@ -83,7 +83,7 @@ h1{margin:0;font-size:20px}
 .legend .ti{width:18px;height:18px;margin-right:6px}
 .ti-mini{display:inline-block;width:12px;height:12px;margin-right:4px;vertical-align:-2px;background-repeat:no-repeat;background-position:center;background-size:contain;filter:brightness(0)}
 .canvas-wrap{background:radial-gradient(circle at 50% 40%,var(--canvas1) 0%,var(--canvas2) 75%)}
-.canvas-wrap:fullscreen{border-radius:0}
+.canvas-wrap:fullscreen{border-radius:0;height:100vh}
 .gtools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px;z-index:5}
 .gtools button{width:32px;height:32px;padding:0;font-size:16px;background:var(--overlay);border:1px solid var(--border);color:var(--text)}
 .gtools button:hover{background:var(--accent)}
