@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Graafitutkija</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="explorer.css?v=3">
+  <link rel="stylesheet" href="explorer.css?v=4">
 </head>
 <body>
   <div class="app">
@@ -28,29 +28,33 @@
           <div class="sub" id="subtitle"></div>
         </div>
         <button id="theme-btn" class="ghost theme-btn" type="button" title="Vaihda vaalea / tumma teema">☀ Vaalea</button>
+      </header>
+
+      <div class="layout">
+      <aside class="askcol" id="askcol">
         <form id="ask-form" class="ask">
           <input id="ask-input" type="text" maxlength="1000" autocomplete="off" placeholder="Kysy aineistosta…">
           <button type="submit" id="ask-btn">Kysy</button>
         </form>
-      </header>
-
-      <div id="examples" class="examples"></div>
-
-      <section id="answer" class="answer hidden">
-        <div class="answer-head">
-          <strong>Vastaus</strong>
-          <span class="badge">LLM-tuotettu</span>
-          <button id="answer-close" class="ghost" title="Sulje">×</button>
-        </div>
-        <div id="answer-body" class="answer-body"></div>
-        <div id="answer-refs" class="refs"></div>
-      </section>
-
+        <details class="ex-wrap" open>
+          <summary>Esimerkkikysymykset</summary>
+          <div id="examples" class="examples"></div>
+        </details>
+        <section id="answer" class="answer hidden">
+          <div class="answer-head">
+            <strong>Vastaus</strong>
+            <span class="badge">LLM-tuotettu</span>
+            <button id="answer-close" class="ghost" title="Sulje">×</button>
+          </div>
+          <div id="answer-body" class="answer-body"></div>
+          <div id="answer-refs" class="refs"></div>
+        </section>
+      </aside>
+      <div class="workcol">
       <div class="content">
         <section class="center">
           <div id="view-graph" class="view">
             <div class="toolbar">
-              <div id="type-chips" class="chips"></div>
               <div class="path">
                 <input id="path-a" list="entity-list" placeholder="Alku" autocomplete="off">
                 <span>→</span>
@@ -83,6 +87,10 @@
               </div>
               <div id="legend" class="legend"></div>
               <div id="graph-note" class="note hidden"></div>
+              <aside id="panel-wrap" class="panel-float hidden">
+                <button id="panel-close" class="ghost" title="Sulje" type="button">×</button>
+                <div class="panel" id="panel"></div>
+              </aside>
             </div>
           </div>
           <div id="view-network" class="view hidden"></div>
@@ -91,7 +99,6 @@
           <div id="view-docs" class="view hidden"></div>
         </section>
 
-        <aside class="panel" id="panel"></aside>
       </div>
 
       <div class="bottom">
@@ -105,6 +112,8 @@
           </div>
         </div>
         <div class="card" id="b-sources"><h3>Lähteet</h3><div class="body"></div></div>
+      </div>
+      </div>
       </div>
     </main>
   </div>
@@ -120,6 +129,6 @@
 
   <script src="vendor/cytoscape.min.js"></script>
   <script src="vendor/leaflet.js"></script>
-  <script src="explorer.js?v=3"></script>
+  <script src="explorer.js?v=4"></script>
 </body>
 </html>

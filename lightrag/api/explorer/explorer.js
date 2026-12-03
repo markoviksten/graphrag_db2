@@ -35,7 +35,7 @@
     try {
       state.cfg = await api("/config");
     } catch (e) {
-      fill($("panel"), el("div", "Aineiston lataus epäonnistui: " + e.message, "empty"));
+      fill($("panel"), el("div", "Aineiston lataus epäonnistui: " + e.message, "empty")); openPanel();
       return;
     }
     const th = state.cfg.theme, st = state.cfg.stats;
@@ -50,19 +50,14 @@
       b.onclick = () => { $("ask-input").value = q; ask(q); };
       return b;
     }));
+    // Single type list: legend with counts; click a row to hide / show that type in the graph.
     const types = Object.entries(st.types).sort((a, b) => b[1] - a[1]);
-    fill($("type-chips"), ...types.map(([t, n]) => {
-      const c = el("span", null, "chip on");
-      const dot = el("i"); dot.style.background = colorOf(t);
-      c.append(dot, document.createTextNode(labelOf(t) + " " + n));
-      c.onclick = () => { state.hidden.has(t) ? state.hidden.delete(t) : state.hidden.add(t); c.classList.toggle("off"); applyTypeFilter(); };
-      return c;
+    fill($("legend"), ...types.map(([t, n]) => {
+      const d = el("div", null, "lg", { title: "Näytä / piilota: " + labelOf(t) }); const i = el("i"); i.style.background = colorOf(t);
+      d.append(i, document.createTextNode(labelOf(t) + " "), el("span", String(n), "muted"));
+      d.onclick = () => { state.hidden.has(t) ? state.hidden.delete(t) : state.hidden.add(t); d.classList.toggle("off", state.hidden.has(t)); applyTypeFilter(); };
+      return d;
     }));
-    fill($("legend"), ...types.slice(0, 8).map(([t]) => {
-      const d = el("div"); const i = el("i"); i.style.background = colorOf(t);
-      d.append(i, document.createTextNode(labelOf(t))); return d;
-    }));
-    fill($("panel"), el("h2", "Entiteetin tiedot"), el("p", "Valitse solmu graafista nähdäksesi yhteenvedon, suhteet ja lähdedokumentit. Kaksoisklikkaus keskittää näkymän solmuun.", "muted"));
 
     await loadGraph(null);
     renderBottom();
@@ -103,7 +98,7 @@
     state.cy.on("tap", "node", (ev) => showEntity(ev.target.id()));
     state.cy.on("tap", "edge", (ev) => showRelation(ev.target));
     state.cy.on("dbltap", "node", (ev) => loadGraph(ev.target.id()));
-    state.cy.on("tap", (ev) => { if (ev.target === state.cy) { state.node = null; clearHighlight(); } });
+    state.cy.on("tap", (ev) => { if (ev.target === state.cy) { state.node = null; clearHighlight(); closePanel(); } });
     state.cy.on("mouseover", "node", (ev) => { if (ev.target.degree() <= 30) ev.target.connectedEdges().addClass("lbl"); $("cy").style.cursor = "pointer"; });
     state.cy.on("mouseout", "node", () => { state.cy.edges().removeClass("lbl"); markSelectedEdges(); $("cy").style.cursor = ""; });
     state.cy.on("mouseover", "edge", (ev) => showTip(ev));
@@ -178,7 +173,7 @@
     const maxW = Math.max(...rest.map((o) => o.bb.w));
     // Wide panel: square-ish block to the right of the main cluster; otherwise a block below it.
     const right = panel >= main.bb.w / Math.max(1, main.bb.h);
-    const rowW = right ? Math.max(maxW, area / Math.max(1, main.bb.h)) : Math.max(maxW, main.bb.w);
+    const rowW = Math.max(maxW, Math.sqrt(area));
     const ox = right ? main.bb.x2 + pad : main.bb.x1, oy = right ? main.bb.y1 : main.bb.y2 + pad;
     let x = 0, y = 0, rowH = 0;
     cy.batch(() => rest.forEach((o) => {
@@ -264,8 +259,13 @@
     tip.classList.remove("hidden");
   }
 
-  /** Show the clicked relation in the side panel. */
+  /** Show / hide the floating detail panel inside the graph canvas. */
+  function openPanel() { $("panel-wrap").classList.remove("hidden"); $("panel").scrollTop = 0; }
+  function closePanel() { $("panel-wrap").classList.add("hidden"); }
+
+  /** Show the clicked relation in the floating panel. */
   function showRelation(edge) {
+    openPanel();
     const d = edge.data();
     state.cy.elements().removeClass("hl lbl").addClass("dim");
     edge.removeClass("dim").addClass("hl"); edge.connectedNodes().removeClass("dim").addClass("hl");
@@ -328,6 +328,7 @@
   async function showEntity(name, tab) {
     state.node = name;
     const p = $("panel");
+    openPanel();
     fill(p, el("div", "Ladataan…", "muted"));
     let d;
     try { d = await api("/entity?name=" + encodeURIComponent(name)); }
@@ -833,6 +834,7 @@
       highlight(p.nodes, p.steps.map((s) => s.edge));
       note.textContent = "Lyhin polku: " + p.nodes.join(" → ") + (r.paths.length > 1 ? " (+" + (r.paths.length - 1) + " vaihtoehtoa)" : "");
       note.classList.remove("hidden");
+      openPanel();
       fill($("panel"), el("h2", "Polku"), ...r.paths.map((pp, i) => {
         const d = el("div", null, "rel"); d.append(el("b", "Vaihtoehto " + (i + 1) + ": " + pp.nodes.length + " solmua"));
         pp.steps.forEach((s) => d.append(el("div", s.from + " → " + s.to + (s.description ? ": " + s.description : ""), "small")));
@@ -845,6 +847,7 @@
   document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
   $("ask-form").onsubmit = (e) => { e.preventDefault(); ask($("ask-input").value); };
   $("answer-close").onclick = () => { $("answer").classList.add("hidden"); clearHighlight(); };
+  $("panel-close").onclick = () => { closePanel(); state.node = null; clearHighlight(); if (state.cy) state.cy.edges().removeClass("lbl"); };
   wireGraphControls();
   $("theme-btn").onclick = () => setTheme(isLight() ? "dark" : "light");
   setTheme(document.documentElement.dataset.theme);
