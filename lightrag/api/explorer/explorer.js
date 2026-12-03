@@ -30,6 +30,36 @@
   const colorOf = (t) => (state.cfg.theme.type_colors[t] || "#64748b");
   const labelOf = (t) => (state.cfg.theme.type_labels[t] || t);
 
+  /** Line icons (24x24 viewBox, drawn white) per entity type; unknown types fall back to "other". */
+  const ICON_PATHS = {
+    person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+    organization: '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h2M8 12h2M8 16h2"/>',
+    event: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    location: '<path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    artifact: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    data: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    concept: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.9.7 1.5 1.6 1.5 2.6h4c0-1 .6-1.9 1.5-2.6A6 6 0 0012 3z"/>',
+    content: '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7"/>',
+    vehicle: '<path d="M3 16h18v-4l-2-5H7l-2 5v4zM7 16v3M17 16v3M6 12h12"/>',
+    method: '<circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    creature: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 0c0 1.7-2.5 2-2.5 3.5M12 17h.01"/>',
+    other: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',
+  };
+  const iconCache = {};
+  /** Data-URI SVG for the entity type (white strokes, for use on a coloured circle). */
+  function iconOf(t) {
+    const k = ICON_PATHS[t] ? t : "other";
+    if (!iconCache[k]) {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ICON_PATHS[k] + "</svg>";
+      iconCache[k] = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+    }
+    return iconCache[k];
+  }
+  /** Small round badge: type colour with the type icon. */
+  function typeBadge(t) {
+    const b = el("i", null, "ti"); b.style.backgroundColor = colorOf(t); b.style.backgroundImage = 'url("' + iconOf(t) + '")'; return b;
+  }
+
   /* ---------------------------------------------------------- init */
   async function init() {
     try {
@@ -53,8 +83,8 @@
     // Single type list: legend with counts; click a row to hide / show that type in the graph.
     const types = Object.entries(st.types).sort((a, b) => b[1] - a[1]);
     fill($("legend"), ...types.map(([t, n]) => {
-      const d = el("div", null, "lg", { title: "Näytä / piilota: " + labelOf(t) }); const i = el("i"); i.style.background = colorOf(t);
-      d.append(i, document.createTextNode(labelOf(t) + " "), el("span", String(n), "muted"));
+      const d = el("div", null, "lg", { title: "Näytä / piilota: " + labelOf(t) });
+      d.append(typeBadge(t), document.createTextNode(labelOf(t) + " "), el("span", String(n), "muted"));
       d.onclick = () => { state.hidden.has(t) ? state.hidden.delete(t) : state.hidden.add(t); d.classList.toggle("off", state.hidden.has(t)); applyTypeFilter(); };
       return d;
     }));
@@ -83,7 +113,7 @@
     const maxDeg = Math.max(1, ...g.nodes.map((n) => n.degree));
     const kwOf = (e) => (e.keywords || "").split(/[,;]/).map((s) => s.trim()).filter(Boolean).slice(0, 3).join(", ");
     const els = [
-      ...g.nodes.map((n) => ({ data: { id: n.id, type: n.type, deg: n.degree, size: (big ? 9 : 16) + (big ? 40 : 46) * Math.sqrt(n.degree / maxDeg), color: colorOf(n.type), ec: colorOf(n.type) } })),
+      ...g.nodes.map((n) => ({ data: { id: n.id, type: n.type, deg: n.degree, icon: iconOf(n.type), size: (big ? 16 : 22) + (big ? 36 : 42) * Math.sqrt(n.degree / maxDeg), color: colorOf(n.type), ec: colorOf(n.type) } })),
       ...g.edges.map((e) => ({ data: { id: e.id, source: e.source, target: e.target, w: e.weight, lbl: kwOf(e), kw: e.keywords || "", desc: e.description || "", docs: e.docs || [] } })),
     ];
     const list = $("entity-list");
@@ -139,6 +169,8 @@
     return [
       { selector: "node", style: {
         "background-color": "data(color)", width: "data(size)", height: "data(size)", label: "data(id)",
+        "background-image": "data(icon)", "background-fit": "none", "background-width": "62%", "background-height": "62%",
+        "background-position-x": "50%", "background-position-y": "50%", "background-image-containment": "inside",
         color: cssv("--text"), "font-size": "mapData(size, 8, 60, 9, 16)", "min-zoomed-font-size": big ? 9 : 0,
         "text-valign": "bottom", "text-margin-y": 3, "text-wrap": "ellipsis", "text-max-width": 120,
         "text-outline-color": cssv("--canvas2"), "text-outline-width": 2.5, "border-width": 1.5, "border-color": isLight() ? "#334155" : "#ffffff", "border-opacity": 0.55,
@@ -344,6 +376,7 @@
       }
     }
     const tag = el("span", labelOf(n.type), "type-tag"); tag.style.background = colorOf(n.type);
+    tag.prepend(el("i", null, "ti-mini", { style: 'background-image:url("' + iconOf(n.type) + '")' }));
     const head = el("div");
     head.append(el("h2", n.id), tag, el("span", "  " + n.degree + " suhdetta", "muted small"));
     const tabs = el("div", null, "tabs");
