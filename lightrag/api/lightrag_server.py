@@ -1692,6 +1692,12 @@ def create_app(args):
             # Data migration regardless of storage implementation
             await rag.check_and_migrate_data()
 
+            # Re-apply stored explorer admin overrides (LLM roles, prompts)
+            try:
+                await explorer_router.load_admin()
+            except Exception as admin_err:
+                logger.warning(f"Explorer admin settings not applied: {admin_err}")
+
             # Admission control needs a doc_status backend that can count
             # strictly (LR2 §9.1). Probe once here so an unsupported backend
             # fails at startup instead of turning every upload into a 503.
@@ -2723,7 +2729,8 @@ def create_app(args):
     app.include_router(create_document_routes(rag, doc_manager, api_key))
     app.include_router(create_query_routes(rag, api_key, args.top_k))
     app.include_router(create_graph_routes(rag, api_key))
-    app.include_router(create_explorer_routes(rag, api_key))
+    explorer_router = create_explorer_routes(rag, api_key)
+    app.include_router(explorer_router)
     # Public read-only customization surface — registered unconditionally:
     # without a bundle it answers 200 {"customized": false, ...}.
     app.include_router(

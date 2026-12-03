@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import time
 import uuid
@@ -23,7 +24,11 @@ import networkx as nx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from string import Formatter
+
 from lightrag.base import QueryParam
+from lightrag.llm_roles import ROLES
+from lightrag.prompt import PROMPTS, resolve_entity_extraction_prompt_profile
 from lightrag.utils import logger
 
 from ..explorer_themes import locate_place, resolve_theme
@@ -40,6 +45,28 @@ DISCLAIMER = (
     "ennen päätelmiä."
 )
 FINDING_KINDS = {"yhteys", "ristiriita", "riski", "aukko"}
+ROLE_NAMES = tuple(s.name for s in ROLES)
+BINDINGS = (
+    "openai",
+    "azure_openai",
+    "openai_responses",
+    "gemini",
+    "ollama",
+    "lollms",
+    "bedrock",
+)
+# slot -> (text-mode PROMPTS key, JSON-mode PROMPTS key)
+PROMPT_SLOTS = {
+    "system": ("entity_extraction_system_prompt", "entity_extraction_json_system_prompt"),
+    "user": ("entity_extraction_user_prompt", "entity_extraction_json_user_prompt"),
+    "continue": (
+        "entity_continue_extraction_user_prompt",
+        "entity_continue_extraction_json_user_prompt",
+    ),
+}
+# Built-in prompt templates, captured before any runtime override.
+PROMPT_DEFAULTS = {k: PROMPTS[k] for pair in PROMPT_SLOTS.values() for k in pair}
+GUIDANCE_DEFAULT = PROMPTS["default_entity_types_guidance"]
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -84,6 +111,40 @@ class ReportRequest(_Strict):
     findings: list[Finding] = Field(default_factory=list, max_length=12)
 
 
+class LlmRoleRequest(_Strict):
+    """Runtime LLM configuration for one role (the API key is write-only)."""
+
+    binding: str = Field(pattern="^(" + "|".join(BINDINGS) + ")$")
+    model: str = Field(min_length=1, max_length=200, pattern=r"^[\w.:/@+\-]+$")
+    host: Optional[str] = Field(default=None, max_length=500, pattern=r"^(https?://\S+)?$")
+    max_async: int = Field(ge=1, le=64)
+    timeout: int = Field(ge=5, le=3600)
+    api_key: Optional[str] = Field(default=None, max_length=500)
+
+
+class ExtractionRequest(_Strict):
+    """Entity-extraction language, type guidance and prompt templates (None = keep)."""
+
+    language: Optional[str] = Field(default=None, pattern=r"^[^\W\d_][\w \-]{0,59}$")
+    entity_types_guidance: Optional[str] = Field(default=None, min_length=1, max_length=6000)
+    system_prompt: Optional[str] = Field(default=None, min_length=1, max_length=20000)
+    user_prompt: Optional[str] = Field(default=None, min_length=1, max_length=20000)
+    continue_prompt: Optional[str] = Field(default=None, min_length=1, max_length=20000)
+
+
+class FindingsPromptRequest(_Strict):
+    """System prompt used for the key-findings generation."""
+
+    prompt: str = Field(min_length=20, max_length=4000)
+
+
+class ResetRequest(_Strict):
+    """Reset one admin section (and optionally one LLM role) to its defaults."""
+
+    section: str = Field(pattern="^(llm|extraction|findings)$")
+    role: Optional[str] = Field(default=None, max_length=20)
+
+
 # ---------------------------------------------------------------- helpers
 
 
@@ -110,6 +171,50 @@ def _basename(path: str) -> str:
     return re.split(r"[\\/]", path.strip())[-1]
 
 
+def check_template(slot: str, text: str, json_mode: bool) -> None:
+    """Validate a prompt template; raise ``ValueError`` (Finnish message) if unsafe.
+
+    Only the placeholders the extractor supplies are allowed (plain names, no
+    attribute access or format specs) and the mandatory ones must be present.
+    """
+    allowed = {
+        "entity_types_guidance",
+        "examples",
+        "language",
+        "max_total_records",
+        "max_entity_records",
+    }
+    required: set[str] = set()
+    if not json_mode:
+        allowed |= {"tuple_delimiter", "completion_delimiter"}
+        if slot == "system":
+            required |= {"tuple_delimiter", "completion_delimiter"}
+    if slot == "user":
+        allowed |= {"input_text", "heading_context_block"}
+        required.add("input_text")
+    if slot == "continue" and not json_mode:
+        allowed.add("input_text")
+    found: set[str] = set()
+    try:
+        parts = list(Formatter().parse(text))
+    except ValueError as e:
+        raise ValueError(f"Virheellinen aaltosulkusyntaksi: {e}") from e
+    for _, field, spec, conv in parts:
+        if field is None:
+            continue
+        if not re.fullmatch(r"[a-z_]+", field) or spec or conv:
+            raise ValueError(f"Virheellinen paikkamerkki {{{field}}}")
+        if field not in allowed:
+            raise ValueError(f"Tuntematon paikkamerkki {{{field}}}")
+        found.add(field)
+    missing = required - found
+    if missing:
+        raise ValueError(
+            "Pakolliset paikkamerkit puuttuvat: "
+            + ", ".join("{" + m + "}" for m in sorted(missing))
+        )
+
+
 def _parse_json(text: str) -> Any:
     """Extract the first JSON object/array from LLM output, or ``None``."""
     decoder = json.JSONDecoder()
@@ -131,7 +236,15 @@ def create_explorer_routes(rag, api_key: Optional[str] = None):
     llm_sem = asyncio.Semaphore(2)
     cache: dict[str, tuple[float, Any]] = {}
     enrich_state: dict[str, Any] = {"status": "idle"}
-    mem_items: dict[str, dict[str, dict]] = {"event": {}, "place": {}}
+    mem_items: dict[str, dict[str, dict]] = {"event": {}, "place": {}, "admin": {}}
+    # Admin overrides (persisted) and the pre-override defaults (in memory only).
+    admin_state: dict[str, Any] = {"ov": {}, "defaults": None, "findings": None}
+    admin_lock = asyncio.Lock()
+    admin_enabled = os.getenv("EXPLORER_ADMIN_ENABLED", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
 
     # ---- data access
 
@@ -821,7 +934,7 @@ def create_explorer_routes(rag, api_key: Optional[str] = None):
             ctx, files = await build_context(req.question)
             nodes, _ = await load_graph()
             user = f"Kysymys: {req.question or '(ei kysymystä: yleiskatsaus aineistoon)'}\n\n<data>\n{ctx}\n</data>"
-            raw = await llm(FINDINGS_SYSTEM, user)
+            raw = await llm(admin_state["findings"] or FINDINGS_SYSTEM, user)
             items = clean_findings(_parse_json(raw), files, {n["id"] for n in nodes})
             return {
                 "findings": items,
@@ -885,5 +998,294 @@ def create_explorer_routes(rag, api_key: Optional[str] = None):
         except Exception as e:
             logger.error(f"explorer report: {e}", exc_info=True)
             raise internal_server_error(e)
+
+    # ---- admin settings (LLM roles, extraction prompts/language, findings prompt)
+
+    def _json_mode() -> bool:
+        """True when entity extraction runs in JSON mode."""
+        return bool(getattr(rag, "entity_extraction_use_json", False))
+
+    def _prompt_key(slot: str) -> str:
+        """PROMPTS key of ``slot`` for the active extraction mode."""
+        return PROMPT_SLOTS[slot][1 if _json_mode() else 0]
+
+    def _role_meta(role: str) -> dict:
+        """Raw (secret-bearing, internal) metadata of a role; never returned to clients."""
+        return getattr(rag, "_role_llm_states", {})[role].metadata
+
+    def need_admin() -> None:
+        """Deny-by-default: admin changes require ``EXPLORER_ADMIN_ENABLED=true``."""
+        if not admin_enabled:
+            raise HTTPException(
+                status_code=403,
+                detail="Ylläpitoasetukset on pois käytöstä (aseta EXPLORER_ADMIN_ENABLED=true).",
+            )
+
+    def capture_defaults() -> None:
+        """Remember the startup configuration so sections can be reset."""
+        if admin_state["defaults"] is not None:
+            return
+        cfg = rag.get_llm_role_config()
+        ap = rag.addon_params
+        profile = resolve_entity_extraction_prompt_profile(ap, _json_mode())
+        admin_state["defaults"] = {
+            "llm": {
+                r: {
+                    "binding": cfg[r]["binding"],
+                    "model": cfg[r]["model"],
+                    "host": cfg[r]["host"],
+                    "max_async": cfg[r]["max_async"],
+                    "timeout": cfg[r]["timeout"],
+                    "api_key": _role_meta(r).get("api_key"),
+                }
+                for r in ROLE_NAMES
+            },
+            "language": ap.get("language"),
+            "guidance_attr": ap.get("entity_types_guidance"),
+            "guidance": profile["entity_types_guidance"],
+        }
+
+    async def apply_llm(role: str, c: dict) -> None:
+        """Hot-update one role's LLM (rolls back inside LightRAG on error)."""
+        await rag.aupdate_llm_role_config(
+            role,
+            binding=c["binding"],
+            model=c["model"],
+            host=c.get("host") or None,
+            api_key=c.get("api_key") or None,
+            max_async=c["max_async"],
+            timeout=c["timeout"],
+        )
+
+    def apply_extraction(ex: dict) -> None:
+        """Apply language, type guidance and prompt overrides to the live process."""
+        ap = rag.addon_params
+        if ex.get("language"):
+            ap["language"] = ex["language"]
+        if ex.get("entity_types_guidance"):
+            ap["entity_types_guidance"] = ex["entity_types_guidance"]
+        for slot in PROMPT_SLOTS:
+            if ex.get(slot):
+                PROMPTS[_prompt_key(slot)] = ex[slot]
+
+    def reset_extraction() -> None:
+        """Restore the built-in extraction prompts, language and type guidance."""
+        d = admin_state["defaults"]
+        ap = rag.addon_params
+        if d["language"] is not None:
+            ap["language"] = d["language"]
+        if d["guidance_attr"] is not None:
+            ap["entity_types_guidance"] = d["guidance_attr"]
+        else:
+            ap.pop("entity_types_guidance", None)
+        for pair in PROMPT_SLOTS.values():
+            for k in pair:
+                PROMPTS[k] = PROMPT_DEFAULTS[k]
+
+    async def save_admin() -> None:
+        """Persist the overrides (never API keys) for this workspace."""
+        ov = {
+            "llm": {
+                r: {k: v for k, v in c.items() if k != "api_key"}
+                for r, c in admin_state["ov"].get("llm", {}).items()
+            },
+            "extraction": admin_state["ov"].get("extraction", {}),
+            "findings": admin_state["ov"].get("findings"),
+        }
+        await replace_items("admin", [{"id": "settings", "sort": "0", "ov": ov}])
+
+    async def load_admin() -> None:
+        """Load stored overrides once per process and apply them."""
+        async with admin_lock:
+            if admin_state.get("loaded"):
+                return
+            admin_state["loaded"] = True
+            capture_defaults()
+            try:
+                rows = await read_items("admin")
+            except Exception as e:
+                logger.warning(f"explorer admin load: {type(e).__name__}")
+                return
+            ov = (rows[0].get("ov") if rows else None) or {}
+            admin_state["ov"] = {}
+            try:
+                if ov.get("extraction"):
+                    apply_extraction(ov["extraction"])
+                    admin_state["ov"]["extraction"] = ov["extraction"]
+                if ov.get("findings"):
+                    admin_state["findings"] = ov["findings"]
+                    admin_state["ov"]["findings"] = ov["findings"]
+                for role, c in (ov.get("llm") or {}).items():
+                    if role in ROLE_NAMES:
+                        await apply_llm(role, c)
+                        admin_state["ov"].setdefault("llm", {})[role] = c
+            except Exception as e:
+                logger.warning(f"explorer admin apply: {type(e).__name__}: {e}")
+
+    router.load_admin = load_admin  # called from the server lifespan
+
+    def admin_view() -> dict:
+        """Effective values, defaults and flags for the admin UI (no secrets)."""
+        d = admin_state["defaults"]
+        cfg = rag.get_llm_role_config()
+        ov = admin_state["ov"]
+        ex = ov.get("extraction", {})
+        ap = rag.addon_params
+        prof = resolve_entity_extraction_prompt_profile(ap, _json_mode())
+        return {
+            "editable": admin_enabled,
+            "workspace": workspace,
+            "json_mode": _json_mode(),
+            "bindings": list(BINDINGS),
+            "llm": [
+                {
+                    "role": r,
+                    "binding": cfg[r]["binding"],
+                    "model": cfg[r]["model"],
+                    "host": cfg[r]["host"] or "",
+                    "max_async": cfg[r]["max_async"],
+                    "timeout": cfg[r]["timeout"],
+                    "api_key_set": bool(_role_meta(r).get("api_key")),
+                    "overridden": r in ov.get("llm", {}),
+                    "defaults": {
+                        k: d["llm"][r][k]
+                        for k in ("binding", "model", "host", "max_async", "timeout")
+                    },
+                }
+                for r in ROLE_NAMES
+            ],
+            "extraction": {
+                "language": ap.get("language"),
+                "language_default": d["language"],
+                "entity_types_guidance": prof["entity_types_guidance"],
+                "guidance_default": d["guidance"],
+                "prompts": {
+                    s: {
+                        "value": PROMPTS[_prompt_key(s)],
+                        "default": PROMPT_DEFAULTS[_prompt_key(s)],
+                        "overridden": bool(ex.get(s)),
+                    }
+                    for s in PROMPT_SLOTS
+                },
+                "overridden": bool(ex),
+            },
+            "findings": {
+                "prompt": admin_state["findings"] or FINDINGS_SYSTEM,
+                "default": FINDINGS_SYSTEM,
+                "overridden": bool(admin_state["findings"]),
+            },
+        }
+
+    @router.get("/admin/settings", dependencies=auth)
+    async def admin_settings():
+        """Current admin settings with defaults (API keys are never returned)."""
+        try:
+            await load_admin()
+            return admin_view()
+        except Exception as e:
+            logger.error(f"explorer admin settings: {e}", exc_info=True)
+            raise internal_server_error(e)
+
+    @router.put("/admin/llm/{role}", dependencies=auth)
+    async def admin_set_llm(role: str, req: LlmRoleRequest):
+        """Hot-update the LLM of one role; the API key is write-only."""
+        need_admin()
+        if role not in ROLE_NAMES:
+            raise HTTPException(status_code=404, detail="Tuntematon rooli")
+        try:
+            await load_admin()
+            cfg = req.model_dump()
+            cfg["host"] = (cfg["host"] or "").strip() or None
+            cfg["api_key"] = (cfg["api_key"] or "").strip() or None
+            async with admin_lock:
+                await apply_llm(role, cfg)
+                admin_state["ov"].setdefault("llm", {})[role] = cfg
+                await save_admin()
+            return admin_view()
+        except HTTPException:
+            raise
+        except (ValueError, TypeError) as e:
+            raise HTTPException(status_code=400, detail=f"Päivitys epäonnistui: {str(e)[:200]}")
+        except Exception as e:
+            logger.error(f"explorer admin llm: {type(e).__name__}", exc_info=True)
+            raise internal_server_error(e)
+
+    @router.put("/admin/extraction", dependencies=auth)
+    async def admin_set_extraction(req: ExtractionRequest):
+        """Set extraction language, entity-type guidance and prompt templates."""
+        need_admin()
+        try:
+            await load_admin()
+            body = {k: v for k, v in req.model_dump().items() if v is not None}
+            body = {("system" if k == "system_prompt" else "user" if k == "user_prompt"
+                     else "continue" if k == "continue_prompt" else k): v
+                    for k, v in body.items()}
+            for slot in PROMPT_SLOTS:
+                if slot in body:
+                    check_template(slot, body[slot], _json_mode())
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)[:300])
+        try:
+            async with admin_lock:
+                ex = {**admin_state["ov"].get("extraction", {}), **body}
+                apply_extraction(ex)
+                admin_state["ov"]["extraction"] = ex
+                await save_admin()
+            return admin_view()
+        except Exception as e:
+            logger.error(f"explorer admin extraction: {type(e).__name__}", exc_info=True)
+            raise internal_server_error(e)
+
+    @router.put("/admin/findings-prompt", dependencies=auth)
+    async def admin_set_findings(req: FindingsPromptRequest):
+        """Set the system prompt used for key findings."""
+        need_admin()
+        if "findings" not in req.prompt or "JSON" not in req.prompt:
+            raise HTTPException(
+                status_code=400,
+                detail='Kehotteen on vaadittava JSON-vastaus, jonka avain on "findings".',
+            )
+        try:
+            await load_admin()
+            async with admin_lock:
+                admin_state["findings"] = req.prompt
+                admin_state["ov"]["findings"] = req.prompt
+                await save_admin()
+            return admin_view()
+        except Exception as e:
+            logger.error(f"explorer admin findings: {type(e).__name__}", exc_info=True)
+            raise internal_server_error(e)
+
+    @router.post("/admin/reset", dependencies=auth)
+    async def admin_reset(req: ResetRequest):
+        """Reset the LLM (one role or all), extraction or findings section to defaults."""
+        need_admin()
+        if req.role is not None and req.role not in ROLE_NAMES:
+            raise HTTPException(status_code=404, detail="Tuntematon rooli")
+        try:
+            await load_admin()
+            async with admin_lock:
+                if req.section == "llm":
+                    roles = [req.role] if req.role else list(admin_state["ov"].get("llm", {}))
+                    for r in roles:
+                        await apply_llm(r, admin_state["defaults"]["llm"][r])
+                        admin_state["ov"].get("llm", {}).pop(r, None)
+                elif req.section == "extraction":
+                    reset_extraction()
+                    admin_state["ov"].pop("extraction", None)
+                else:
+                    admin_state["findings"] = None
+                    admin_state["ov"].pop("findings", None)
+                await save_admin()
+            return admin_view()
+        except HTTPException:
+            raise
+        except (ValueError, TypeError) as e:
+            raise HTTPException(status_code=400, detail=f"Palautus epäonnistui: {str(e)[:200]}")
+        except Exception as e:
+            logger.error(f"explorer admin reset: {type(e).__name__}", exc_info=True)
+            raise internal_server_error(e)
+
+
 
     return router

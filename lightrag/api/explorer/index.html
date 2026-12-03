@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Graafitutkija</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="explorer.css?v=8">
+  <link rel="stylesheet" href="explorer.css?v=9">
 </head>
 <body>
   <div class="app">
@@ -17,6 +17,7 @@
         <button data-view="timeline">Aikajana</button>
         <button data-view="map">Kartta</button>
         <button data-view="docs">Dokumentit</button>
+        <button data-view="admin">Admin asetukset</button>
       </nav>
       <div class="card dataset" id="dataset"></div>
     </aside>
@@ -105,6 +106,7 @@
           <div id="view-timeline" class="view hidden"></div>
           <div id="view-map" class="view hidden"></div>
           <div id="view-docs" class="view hidden"></div>
+          <div id="view-admin" class="view hidden"></div>
         </section>
 
       </div>
@@ -124,6 +126,6 @@
 
   <script src="vendor/cytoscape.min.js"></script>
   <script src="vendor/leaflet.js"></script>
-  <script src="explorer.js?v=8"></script>
+  <script src="explorer.js?v=9"></script>
 </body>
 </html>

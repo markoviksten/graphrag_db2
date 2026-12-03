@@ -469,14 +469,126 @@
     } catch (e) { fill(box, el("div", e.message, "empty")); }
   }
 
+  /* ---------------------------------------------------------- admin */
+  const putJson = (path, body) => api(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  /** Show a status line (ok / error) inside an admin box. */
+  function adminMsg(box, text, bad) {
+    let m = box.querySelector(".admin-msg");
+    if (!m) { m = el("div", null, "admin-msg"); box.append(m); }
+    m.textContent = text; m.className = "admin-msg " + (bad ? "bad" : "ok");
+  }
+
+  /** Labelled form field helper: returns [wrapper, control]. */
+  function field(label, ctl, hint) {
+    const w = el("label", null, "af"); w.append(el("span", label, "af-l"), ctl);
+    if (hint) w.append(el("span", hint, "af-h"));
+    return [w, ctl];
+  }
+
+  /** Create an <input> (or <textarea>) with value and optional attributes. */
+  function input(value, attrs, area) {
+    const c = el(area ? "textarea" : "input", null, null, attrs);
+    c.value = value == null ? "" : String(value);
+    return c;
+  }
+
+  /** Run an admin save/reset call, show feedback, then re-render with fresh values. */
+  async function adminDo(box, fn, okText) {
+    adminMsg(box, "Tallennetaan…");
+    try { state.admin = await fn(); adminMsg(box, okText); return true; }
+    catch (e) { adminMsg(box, e.message, true); return false; }
+  }
+
+  /** One LLM role box (binding, model, host, limits, write-only API key). */
+  function llmBox(a, r) {
+    const box = el("div", null, "abox");
+    const head = el("div", null, "abox-h");
+    head.append(...[el("strong", "Rooli: " + r.role), r.overridden ? el("span", "muokattu", "badge") : null,
+      el("span", r.api_key_set ? "API-avain: asetettu" : "API-avain: ei asetettu", "muted")].filter(Boolean));
+    const bind = el("select"); a.bindings.forEach((b) => { const o = el("option", b); o.value = b; bind.append(o); });
+    bind.value = r.binding;
+    const model = input(r.model, { maxlength: 200 }), host = input(r.host, { maxlength: 500, placeholder: "(oletus)" });
+    const mx = input(r.max_async, { type: "number", min: 1, max: 64 }), to = input(r.timeout, { type: "number", min: 5, max: 3600 });
+    const key = input("", { type: "password", autocomplete: "new-password", maxlength: 500, placeholder: "(ei muutosta)" });
+    const grid = el("div", null, "agrid");
+    [["Binding", bind], ["Malli", model], ["Host", host], ["Rinnakkaisuus", mx], ["Aikakatkaisu (s)", to], ["API-avain (vain kirjoitus)", key]]
+      .forEach(([l, c]) => grid.append(field(l, c)[0]));
+    const save = el("button", "Tallenna"), reset = el("button", "Palauta oletus", "ghost");
+    save.disabled = reset.disabled = !a.editable;
+    save.onclick = async () => {
+      const body = { binding: bind.value, model: model.value.trim(), host: host.value.trim() || null, max_async: Number(mx.value), timeout: Number(to.value) };
+      if (key.value) body.api_key = key.value;
+      if (await adminDo(box, () => putJson("/admin/llm/" + r.role, body), "Tallennettu. Muutos on käytössä heti.")) key.value = "";
+    };
+    reset.onclick = () => adminDo(box, () => post("/admin/reset", { section: "llm", role: r.role }), "Palautettu oletukseen.");
+    const bar = el("div", null, "abar"); bar.append(save, reset);
+    box.append(head, grid, bar);
+    return box;
+  }
+
+  /** Render the "Admin asetukset" view with the current values pre-filled. */
+  async function renderAdmin() {
+    const v = $("view-admin");
+    fill(v, el("div", "Ladataan…", "muted"));
+    try {
+      const a = state.admin = await api("/admin/settings");
+      const root = el("div", null, "admin");
+      const warn = !a.editable ? el("div", "Muokkaus on pois käytöstä palvelimella (EXPLORER_ADMIN_ENABLED). Arvot ovat vain luettavissa.", "admin-msg bad") : null;
+
+      const s1 = el("section", null, "asec");
+      s1.append(el("h3", "LLM-mallit ja -asetukset"),
+        el("div", "Roolit: extract = entiteettien poiminta, keyword = hakusanat, query = vastaukset ja löydökset, vlm = kuvat. Muutos tulee voimaan heti; API-avainta ei koskaan näytetä.", "muted"));
+      a.llm.forEach((r) => s1.append(llmBox(a, r)));
+
+      const x = a.extraction, s2 = el("section", null, "asec abox");
+      s2.append(el("h3", "Entiteettien poiminta (tuonti)"),
+        el("div", "Koskee vain muutoksen jälkeen käsiteltäviä dokumentteja; jo muodostettu graafi ja välimuisti eivät muutu. " +
+          "Tila: " + (a.json_mode ? "JSON" : "teksti") + ". Pakolliset paikkamerkit säilytettävä, esim. {language}, {input_text}.", "muted"));
+      const lang = input(x.language, { maxlength: 60 });
+      const gd = input(x.entity_types_guidance, { rows: 8, maxlength: 6000 }, true);
+      const pr = { system: input(x.prompts.system.value, { rows: 12, maxlength: 20000 }, true),
+        user: input(x.prompts.user.value, { rows: 8, maxlength: 20000 }, true),
+        continue: input(x.prompts.continue.value, { rows: 8, maxlength: 20000 }, true) };
+      s2.append(field("Kieli (poimittujen entiteettien ja kuvausten kieli)", lang, "Oletus: " + x.language_default)[0],
+        field("Entiteettityypit (ohje)", gd)[0],
+        field("Järjestelmäkehote" + (x.prompts.system.overridden ? " (muokattu)" : ""), pr.system)[0],
+        field("Käyttäjäkehote" + (x.prompts.user.overridden ? " (muokattu)" : ""), pr.user)[0],
+        field("Jatkokehote" + (x.prompts.continue.overridden ? " (muokattu)" : ""), pr.continue)[0]);
+      const sv2 = el("button", "Tallenna"), rs2 = el("button", "Palauta oletukset", "ghost");
+      sv2.disabled = rs2.disabled = !a.editable;
+      sv2.onclick = async () => {
+        const body = { language: lang.value.trim(), entity_types_guidance: gd.value, system_prompt: pr.system.value, user_prompt: pr.user.value, continue_prompt: pr.continue.value };
+        Object.keys(body).forEach((k) => { if (!body[k]) delete body[k]; });
+        await adminDo(s2, () => putJson("/admin/extraction", body), "Tallennettu. Voimassa seuraavista tuotavista dokumenteista alkaen.");
+      };
+      rs2.onclick = async () => { if (await adminDo(s2, () => post("/admin/reset", { section: "extraction" }), "Palautettu oletuksiin.")) renderAdmin(); };
+      const b2 = el("div", null, "abar"); b2.append(sv2, rs2); s2.append(b2);
+
+      const f = a.findings, s3 = el("section", null, "asec abox");
+      s3.append(el("h3", "Keskeiset löydökset – kehote"),
+        el("div", "Järjestelmäkehote löydösten muodostukseen. Vastauksen on pysyttävä JSON-muodossa avaimella \"findings\". Data annetaan erillisessä <data>-lohkossa.", "muted"));
+      const fp = input(f.prompt, { rows: 8, maxlength: 4000 }, true);
+      s3.append(field("Kehote" + (f.overridden ? " (muokattu)" : ""), fp)[0]);
+      const sv3 = el("button", "Tallenna"), rs3 = el("button", "Palauta oletus", "ghost");
+      sv3.disabled = rs3.disabled = !a.editable;
+      sv3.onclick = () => adminDo(s3, () => putJson("/admin/findings-prompt", { prompt: fp.value }), "Tallennettu. Käytössä seuraavasta löydösten muodostuksesta.");
+      rs3.onclick = async () => { if (await adminDo(s3, () => post("/admin/reset", { section: "findings" }), "Palautettu oletukseen.")) renderAdmin(); };
+      const b3 = el("div", null, "abar"); b3.append(sv3, rs3); s3.append(b3);
+
+      fill(v, root); root.append(...[warn, s1, s2, s3].filter(Boolean));
+    } catch (e) { fill(v, el("div", e.message, "empty")); }
+  }
+
   /* ---------------------------------------------------------- views */
   function switchView(v) {
     document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-    ["graph", "network", "timeline", "map", "docs"].forEach((k) => $("view-" + k).classList.toggle("hidden", k !== v));
+    ["graph", "network", "timeline", "map", "docs", "admin"].forEach((k) => $("view-" + k).classList.toggle("hidden", k !== v));
     if (v === "network") renderNetwork();
     if (v === "timeline") renderTimeline();
     if (v === "map") renderMap();
     if (v === "docs") renderDocs();
+    if (v === "admin") renderAdmin();
     if (v === "graph" && state.cy) setTimeout(() => state.cy.resize(), 0);
   }
 
