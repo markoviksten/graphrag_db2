@@ -80,12 +80,20 @@
       b.onclick = () => { $("ask-input").value = q; ask(q); };
       return b;
     }));
-    // Single type list: legend with counts; click a row to hide / show that type in the graph.
+    // Single type list: legend with counts; click a row to hide / show that type, "vain" shows only that type, "Kaikki" resets.
     const types = Object.entries(st.types).sort((a, b) => b[1] - a[1]);
-    fill($("legend"), ...types.map(([t, n]) => {
+    const rows = [];
+    /** Sync the legend row styles and the graph with state.hidden. */
+    const sync = () => { rows.forEach(([t, d]) => d.classList.toggle("off", state.hidden.has(t))); applyTypeFilter(); };
+    const all = el("div", "Näytä kaikki", "lg all", { title: "Näytä kaikki tyypit" });
+    all.onclick = () => { state.hidden.clear(); sync(); };
+    fill($("legend"), all, ...types.map(([t, n]) => {
       const d = el("div", null, "lg", { title: "Näytä / piilota: " + labelOf(t) });
-      d.append(typeBadge(t), document.createTextNode(labelOf(t) + " "), el("span", String(n), "muted"));
-      d.onclick = () => { state.hidden.has(t) ? state.hidden.delete(t) : state.hidden.add(t); d.classList.toggle("off", state.hidden.has(t)); applyTypeFilter(); };
+      const only = el("button", "vain", "only", { type: "button", title: "Näytä vain tämä tyyppi" });
+      only.onclick = (ev) => { ev.stopPropagation(); state.hidden = new Set(types.map(([k]) => k).filter((k) => k !== t)); sync(); };
+      d.append(typeBadge(t), document.createTextNode(labelOf(t) + " "), el("span", String(n), "muted"), only);
+      d.onclick = () => { state.hidden.has(t) ? state.hidden.delete(t) : state.hidden.add(t); sync(); };
+      rows.push([t, d]);
       return d;
     }));
 

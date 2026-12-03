@@ -44,14 +44,14 @@ h1{margin:0;font-size:20px}
 .answer{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;padding:12px 14px}
 .answer-head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .answer-head .ghost{margin-left:auto;padding:0 8px}
-.answer-body{white-space:normal;overflow-wrap:anywhere}
+.answer-body{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.45}
 .answer-body p{margin:.3em 0}
-.answer-body h3,.answer-body h4,.answer-body h5,.answer-body h6{margin:.9em 0 .3em;font-size:15px;color:var(--text)}
-.answer-body h3{font-size:16px}
+.answer-body h3,.answer-body h4,.answer-body h5,.answer-body h6{margin:.9em 0 .3em;font-size:13px;color:var(--text)}
+.answer-body h3{font-size:14px}
 .answer-body ul,.answer-body ol{margin:.3em 0 .6em;padding-left:22px}
 .answer-body li{margin:.2em 0}
-.answer-body code{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:0 4px;font:12.5px ui-monospace,Consolas,monospace}
-.answer-body pre{background:var(--surface2);border-radius:8px;padding:10px;overflow:auto;font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre}
+.answer-body code{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:0 4px;font:11.5px ui-monospace,Consolas,monospace}
+.answer-body pre{background:var(--surface2);border-radius:8px;padding:10px;overflow:auto;font:11.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre}
 .answer-body blockquote{margin:.5em 0;padding:2px 12px;border-left:3px solid var(--border);color:var(--muted)}
 .answer-body hr{border:0;border-top:1px solid var(--border);margin:.8em 0}
 .answer-body .md-table{overflow:auto;margin:.5em 0}
@@ -78,6 +78,10 @@ h1{margin:0;font-size:20px}
 .legend .lg{cursor:pointer;padding:2px 4px;border-radius:4px;white-space:nowrap}
 .legend .lg:hover{background:var(--surface2)}
 .legend .lg.off{opacity:.4;text-decoration:line-through}
+.legend .lg.all{color:var(--muted);padding:2px 4px 4px;border-bottom:1px solid var(--border);margin-bottom:2px}
+.legend .only{display:none;float:right;margin-left:10px;padding:0 6px;font-size:11px;line-height:16px;background:transparent;border:1px solid var(--border);color:var(--muted)}
+.legend .lg:hover .only{display:inline-block}
+.legend .only:hover{color:var(--text);border-color:var(--accent)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .ti{display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:6px;vertical-align:middle;background-repeat:no-repeat;background-position:center;background-size:62%}
 .legend .ti{width:18px;height:18px;margin-right:6px}
