@@ -692,19 +692,8 @@
   }
 
   /* ---------------------------------------------------------- bottom row */
-  async function renderBottom() {
-    const tl = document.querySelector("#b-timeline .body");
-    try {
-      const d = await api("/events");
-      if (!d.items.length) fill(tl, el("div", "Ei vielä aikajanaa. Avaa Aikajana-välilehti ja muodosta se.", "muted small"));
-      else fill(tl, ...d.items.slice(0, 6).map((e) => { const r = el("div", null, "ev"); r.append(el("div", [e.date, e.time].filter(Boolean).join(" ") || "–", "t"), el("div", e.description, "small")); return r; }));
-    } catch (_) { fill(tl, el("div", "Aikajanaa ei saatu ladattua.", "muted small")); }
-    try {
-      const docs = await api("/documents");
-      fill(document.querySelector("#b-sources .body"), ...docs.map((d) => { const r = el("div", null, "rel"); const a = el("a", d.name, "link"); a.onclick = () => openDoc(d.id); r.append(a, el("span", "  " + d.entities + " ent.", "muted small")); return r; }));
-    } catch (_) { /* ignore */ }
-    renderFindings();
-  }
+  /** Render the findings card (left column). */
+  function renderBottom() { renderFindings(); }
 
   function renderFindings() {
     const body = document.querySelector("#b-findings .body");
