@@ -79,6 +79,46 @@ _VANTAA_GEO: dict[str, Any] = {
     ],
 }
 
+
+
+def _fi(match: str, lat: float, lon: float, note: str) -> dict[str, Any]:
+    """Map hint for one Finnish wellbeing area (position of its main city, approximate)."""
+    return {"match": [match], "lat": lat, "lon": lon, "note": f"{note} – arvio (alueen keskus)"}
+
+
+# Approximate positions (regional centre) for Finnish wellbeing services counties. More specific
+# names must come before names they contain (e.g. "etelä-pohjanmaan" before "pohjanmaan").
+_FINLAND_GEO: dict[str, Any] = {
+    "center": [64.5, 26.0],
+    "zoom": 5,
+    "hints": [
+        {"match": ["koko maa", "koko suomi"], "skip": True},
+        _fi("etelä-karjalan", 61.058, 28.189, "Etelä-Karjalan hyvinvointialue"),
+        _fi("etelä-pohjanmaan", 62.790, 22.840, "Etelä-Pohjanmaan hyvinvointialue"),
+        _fi("etelä-savon", 61.688, 27.273, "Etelä-Savon hyvinvointialue"),
+        _fi("helsingin", 60.170, 24.941, "Helsingin kaupunki"),
+        _fi("itä-uudenmaan", 60.393, 25.665, "Itä-Uudenmaan hyvinvointialue"),
+        _fi("kainuun", 64.227, 27.728, "Kainuun hyvinvointialue"),
+        _fi("kanta-hämeen", 60.995, 24.464, "Kanta-Hämeen hyvinvointialue"),
+        _fi("keski-pohjanmaan", 63.838, 23.131, "Keski-Pohjanmaan hyvinvointialue"),
+        _fi("keski-suomen", 62.242, 25.747, "Keski-Suomen hyvinvointialue"),
+        _fi("keski-uudenmaan", 60.631, 24.861, "Keski-Uudenmaan hyvinvointialue"),
+        _fi("kymenlaakson", 60.466, 26.946, "Kymenlaakson hyvinvointialue"),
+        _fi("lapin", 66.503, 25.729, "Lapin hyvinvointialue"),
+        _fi("länsi-uudenmaan", 60.205, 24.656, "Länsi-Uudenmaan hyvinvointialue"),
+        _fi("pirkanmaan", 61.498, 23.761, "Pirkanmaan hyvinvointialue"),
+        _fi("pohjois-karjalan", 62.601, 29.763, "Pohjois-Karjalan hyvinvointialue"),
+        _fi("pohjois-pohjanmaan", 65.012, 25.465, "Pohjois-Pohjanmaan hyvinvointialue"),
+        _fi("pohjois-savon", 62.892, 27.678, "Pohjois-Savon hyvinvointialue"),
+        _fi("päijät-hämeen", 60.983, 25.661, "Päijät-Hämeen hyvinvointialue"),
+        _fi("satakunnan", 61.485, 21.797, "Satakunnan hyvinvointialue"),
+        _fi("varsinais-suomen", 60.452, 22.267, "Varsinais-Suomen hyvinvointialue"),
+        _fi("vantaan ja keravan", 60.294, 25.041, "Vantaan ja Keravan hyvinvointialue"),
+        _fi("pohjanmaan", 63.096, 21.616, "Pohjanmaan hyvinvointialue"),
+        _fi("ahvenanmaa", 60.097, 19.935, "Ahvenanmaa"),
+    ],
+}
+
 THEMES: dict[str, dict[str, Any]] = {
     "": {
         "geo": _VANTAA_GEO,
@@ -132,24 +172,34 @@ THEMES: dict[str, dict[str, Any]] = {
         },
     },
     "demo2": {
-        "title": "Toimitusketjun riskienhallinta – ValoTek Oy",
-        "subtitle": "Toimittajariskit ja vaikutus asiakastoimituksiin",
-        "domain": "yrityksen toimitusketjun riskienhallinta (kuvitteellinen aineisto)",
+        "geo": _FINLAND_GEO,
+        "max_nodes": 400,
+        "title": "Mielenterveys – THL Sotkanet -tilastot",
+        "subtitle": "Mielenterveyden tilastoindikaattorit hyvinvointialueittain ja ikäryhmittäin (2019–2025)",
+        "domain": "mielenterveyden tilastotiedot: THL:n Sotkanet-indikaattorit hyvinvointialueittain (julkinen lähde)",
         "focus": (
-            "toimittajariskit, viivästykset, vaikutus asiakastilauksiin ja palvelutasosopimuksiin (SLA), "
-            "vaihtoehtoiset toimittajat sekä ristiriidat ilmoitettujen ja todellisten toimituspäivien välillä"
+            "indikaattoreiden arvot ja kehitys vuosittain, alueiden väliset erot ja poikkeamat koko maahan verrattuna, "
+            "ikäryhmäkohtaiset erot, psykiatrisen hoidon ja palvelujen käyttö sekä lääke- ja etuuskorvaukset; "
+            "tilastot kuvaavat väestötasoa, eivät yksittäisiä henkilöitä"
         ),
-        "placeholder": "Kysy aineistosta, esim. miksi IC88-piirin toimitus viivästyi?",
+        "placeholder": "Kysy tilastoista, esim. missä hyvinvointialueissa mielenterveysindeksi on heikoin?",
         "examples": [
-            "Miksi IC88-piirin toimitus viivästyi ja mitä siitä seuraa?",
-            "Mitkä asiakastilaukset ovat vaarassa ja miksi?",
-            "Mikä vaihtoehtoinen toimittaja on olemassa ja mitä riskejä siihen liittyy?",
-            "Mitä riskipalaverissa päätettiin?",
+            "Millä hyvinvointialueilla mielenterveysindeksi on heikoin ja vahvin ja miten ne eroavat koko maasta?",
+            "Miten psykiatrian laitoshoidon hoitojaksot 1 000 asukasta kohti ovat kehittyneet vuosina 2021–2025?",
+            "Miten depressiolääkkeistä korvausta saaneiden osuus eroaa ikäryhmittäin (0–12, 13–17, 18–24, 25–64)?",
+            "Mitkä alueet poikkeavat eniten koko maan tasosta mielenterveyden häiriöiden sairaalahoidossa?",
+            "Miten itsemurhakuolleisuus (20–64-vuotiaat ja EU-vakioitu) vaihtelee alueittain?",
+            "Mitä eroa on perusterveydenhuollon ja erikoissairaanhoidon mielenterveyskäynneillä?",
+            "Millä alueilla nuorten (13–24-vuotiaiden) mielenterveyspalvelujen käyttö on yleisintä?",
+            "Mitkä indikaattorit kertovat ahdistusoireilusta ja millaisia arvoja niillä on?",
         ],
         "type_labels": {
-            "organization": "Toimittaja / asiakas",
-            "artifact": "Tuote / komponentti",
-            "data": "Tilaus / raportti",
+            "organization": "Hyvinvointialue / organisaatio",
+            "location": "Alue",
+            "concept": "Indikaattori / käsite",
+            "data": "Tilasto / mittari",
+            "content": "Tietolähde / dokumentti",
+            "event": "Vuosi / jakso",
         },
     },
     "demo3": {
