@@ -987,6 +987,47 @@
 
   /* ---------------------------------------------------------- wiring */
   document.querySelectorAll("#nav button").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
+
+  /** Draggable / collapsible splitter between the question column and the work area; width persists. */
+  function initSplitter() {
+    const layout = document.querySelector(".layout"), sp = $("splitter"), tg = $("split-toggle");
+    const MIN = 200, MAX = 700;
+    const clamp = (w) => Math.max(MIN, Math.min(MAX, Math.round(w)));
+    const fit = () => { if (state.cy) { state.cy.resize(); state.cy.fit(undefined, 30); } };
+    const save = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ignore */ } };
+    const setW = (w) => { layout.style.setProperty("--askw", clamp(w) + "px"); };
+    const setCollapsed = (c) => {
+      layout.classList.toggle("collapsed", c);
+      tg.textContent = c ? "›" : "‹";
+      save("explorer-ask-collapsed", c ? "1" : "0");
+      setTimeout(fit, 0);
+    };
+    try {
+      const w = parseInt(localStorage.getItem("explorer-ask-width"), 10);
+      if (w) setW(w);
+      setCollapsed(localStorage.getItem("explorer-ask-collapsed") === "1");
+    } catch (_) { /* ignore */ }
+    sp.addEventListener("pointerdown", (e) => {
+      if (e.target === tg || e.button > 0) return;
+      e.preventDefault();
+      layout.classList.remove("collapsed");
+      sp.setPointerCapture(e.pointerId);
+      sp.classList.add("drag"); document.body.classList.add("resizing");
+      const left = layout.getBoundingClientRect().left;
+      const move = (ev) => setW(ev.clientX - left - 7);
+      const up = () => {
+        sp.removeEventListener("pointermove", move); sp.removeEventListener("pointerup", up); sp.removeEventListener("pointercancel", up);
+        sp.classList.remove("drag"); document.body.classList.remove("resizing");
+        tg.textContent = "‹"; save("explorer-ask-collapsed", "0");
+        save("explorer-ask-width", String(clamp(parseInt(layout.style.getPropertyValue("--askw"), 10) || 300)));
+        fit();
+      };
+      sp.addEventListener("pointermove", move); sp.addEventListener("pointerup", up); sp.addEventListener("pointercancel", up);
+    });
+    sp.addEventListener("dblclick", (e) => { if (e.target !== tg) setCollapsed(!layout.classList.contains("collapsed")); });
+    tg.onclick = () => setCollapsed(!layout.classList.contains("collapsed"));
+  }
+  initSplitter();
   $("ask-form").onsubmit = (e) => { e.preventDefault(); ask($("ask-input").value); };
   $("answer-close").onclick = () => { $("answer").classList.add("hidden"); clearHighlight(); };
   $("panel-close").onclick = () => { closePanel(); state.node = null; clearHighlight(); if (state.cy) state.cy.edges().removeClass("lbl"); };

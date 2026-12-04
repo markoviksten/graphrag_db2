@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Graafitutkija</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="explorer.css?v=9">
+  <link rel="stylesheet" href="explorer.css?v=10">
 </head>
 <body>
   <div class="app">
@@ -59,6 +59,9 @@
           </div>
         </div>
       </aside>
+      <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" title="Vedä muuttaaksesi leveyttä, kaksoisklikkaa piilottaaksesi / näyttääksesi">
+        <button id="split-toggle" type="button" class="ghost" title="Supista / laajenna vasen palsta" aria-label="Supista tai laajenna vasen palsta">‹</button>
+      </div>
       <div class="workcol">
       <div class="content">
         <section class="center">
@@ -126,6 +129,6 @@
 
   <script src="vendor/cytoscape.min.js"></script>
   <script src="vendor/leaflet.js"></script>
-  <script src="explorer.js?v=9"></script>
+  <script src="explorer.js?v=10"></script>
 </body>
 </html>
