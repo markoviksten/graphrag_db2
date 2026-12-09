@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lightrag-demo5
+  namespace: db2-rag
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"lightrag:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"lightrag\")].image"}]'
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lightrag-demo5
+  template:
+    metadata:
+      labels:
+        app: lightrag-demo5
+    spec:
+      containers:
+        - name: lightrag
+          image: image-registry.openshift-image-registry.svc:5000/db2-rag/lightrag:latest
+          ports:
+            - containerPort: 9621
+              name: http
+          env:
+            - name: LOG_DIR
+              value: "/tmp"
+            - name: LIGHTRAG_KV_STORAGE
+              value: "Db2KVStorage"
+            - name: LIGHTRAG_VECTOR_STORAGE
+              value: "Db2VectorStorage"
+            - name: LIGHTRAG_GRAPH_STORAGE
+              value: "Db2GraphStorage"
+            - name: LIGHTRAG_DOC_STATUS_STORAGE
+              value: "Db2DocStatusStorage"
+            - name: LIGHTRAG_CONFIG_STORAGE
+              value: "JsonKVStorage"
+            - name: EMBEDDING_MODEL
+              value: "text-embedding-3-small"
+            - name: DB2_HOST
+              value: "db2"
+            - name: DB2_PORT
+              value: "50000"
+            - name: DB2_DATABASE
+              value: "RAGDB"
+            - name: DB2_USER
+              value: "db2inst1"
+            - name: DB2_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db2-secret
+                  key: DB2INST1_PASSWORD
+            - name: DB2_SCHEMA
+              value: "LIGHTRAG"
+            - name: LLM_BINDING
+              value: "openai"
+            - name: EMBEDDING_BINDING
+              value: "openai"
+            - name: LLM_MODEL
+              value: "gpt-4o-mini"
+            - name: OPENAI_API_KEY
+              value: "YOUR_OPENAI_API_KEY"
+            - name: LLM_BINDING_API_KEY
+              value: "YOUR_OPENAI_API_KEY"
+            - name: EMBEDDING_BINDING_API_KEY
+              value: "YOUR_OPENAI_API_KEY"
+            - name: WORKSPACE
+              value: "demo5"
+            - name: EXPLORER_ADMIN_ENABLED
+              value: "true"
+          readinessProbe:
+            tcpSocket:
+              port: 9621
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "512Mi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lightrag-demo5
+  namespace: db2-rag
+spec:
+  ports:
+    - name: http
+      port: 9621
+      targetPort: 9621
+  selector:
+    app: lightrag-demo5
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: lightrag-demo5
+  namespace: db2-rag
+  annotations:
+    haproxy.router.openshift.io/timeout: 10m
+spec:
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  to:
+    kind: Service
+    name: lightrag-demo5
